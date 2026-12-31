@@ -19,6 +19,12 @@ struct Gpu {
     bool software = false;
 };
 
+struct GpuReading {
+    double usage = kNone;         // %, motor mais ocupado
+    double celsius = kNone;
+    LONG status = 0;              // NTSTATUS da leitura de temperatura
+};
+
 struct Zone { std::wstring name; double celsius = kNone; };
 
 struct Process {
@@ -31,9 +37,8 @@ struct Process {
 
 struct Sample {
     uint64_t memUsed = 0, memTotal = 0;
-    double cpu = kNone, gpu = kNone;     // %
-    double gpuTemp = kNone;              // °C
-    LONG gpuTempStatus = 0;              // NTSTATUS da leitura
+    double cpu = kNone;                  // %
+    std::vector<GpuReading> gpus;        // mesma ordem de Sampler::gpus()
     std::vector<Zone> zones;             // zonas térmicas ACPI
     PDH_STATUS zoneStatus = 0;           // resultado da leitura do contador
     DWORD zoneInstances = 0;             // instâncias devolvidas, válidas ou não

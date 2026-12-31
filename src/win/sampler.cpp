@@ -119,6 +119,7 @@ void Sampler::findGpus() {
 
 Sample Sampler::sample() {
     Sample s;
+    s.gpus.resize(gpus_.size());
     int64_t t = qpc();
     const auto lap = [&t] { const int64_t n = qpc(); const double ms = qpcSeconds(n - t) * 1000; t = n; return ms; };
     readSystem(s);    s.msSystem = lap();
@@ -141,26 +142,30 @@ void Sampler::readSystem(Sample& s) {
 
 void Sampler::readPdh(Sample& s) {
     if (!query_ || PdhCollectQueryData(query_) != ERROR_SUCCESS) return;
-    if (gpu_ >= 0) {
-        // Instância: pid_N_luid_0xALTO_0xBAIXO_phys_N_eng_N_engtype_X. Soma os processos de
-        // cada motor e fica com o motor mais ocupado, como o Gerenciador de Tarefas.
+    // Instância: pid_N_luid_0xALTO_0xBAIXO_phys_N_eng_N_engtype_X. Soma os processos de
+    // cada motor e fica com o motor mais ocupado, como o Gerenciador de Tarefas.
+    std::map<std::wstring, double> engines;
+    for (const auto& [name, v] : counterArray(cGpu_, buf_))
+        if (const size_t p = name.find(L"luid_"); p != std::wstring::npos) engines[name.substr(p)] += v;
+    for (size_t i = 0; i < gpus_.size(); ++i) {
         wchar_t tag[48];
-        swprintf_s(tag, L"luid_0x%08X_0x%08X_", unsigned(gpus_[gpu_].luid.HighPart), unsigned(gpus_[gpu_].luid.LowPart));
-        std::map<std::wstring, double> engines;
-        for (const auto& [name, v] : counterArray(cGpu_, buf_))
-            if (const size_t p = name.find(tag); p != std::wstring::npos) engines[name.substr(p)] += v;
-        for (const auto& [name, v] : engines) s.gpu = s.gpu >= v ? s.gpu : v;  // NaN perde a comparação
-        if (!engines.empty()) s.gpu = std::min(s.gpu, 100.0);
+        swprintf_s(tag, L"luid_0x%08X_0x%08X_", unsigned(gpus_[i].luid.HighPart), unsigned(gpus_[i].luid.LowPart));
+        double& u = s.gpus[i].usage;
+        for (const auto& [name, v] : engines)
+            if (name.starts_with(tag)) u = std::min(u >= v ? u : v, 100.0);  // NaN perde a comparação
     }
     for (const auto& [name, v] : counterArray(cZone_, buf_, &s.zoneStatus, &s.zoneInstances))
         s.zones.push_back({name, v > 0 ? v / 10.0 - 273.15 : kNone});  // décimos de kelvin
 }
 
 void Sampler::readGpuTemp(Sample& s) {
-    if (gpu_ < 0) return;
-    kmt::PerfData d{};
-    s.gpuTempStatus = queryAdapter(gpus_[gpu_].handle, kmt::AdapterPerfData, &d, sizeof d);
-    if (s.gpuTempStatus >= 0 && d.Temperature > 0) s.gpuTemp = d.Temperature / 10.0;
+    for (size_t i = 0; i < gpus_.size(); ++i) {
+        if (gpus_[i].software) continue;
+        kmt::PerfData d{};
+        GpuReading& r = s.gpus[i];
+        r.status = queryAdapter(gpus_[i].handle, kmt::AdapterPerfData, &d, sizeof d);
+        if (r.status >= 0 && d.Temperature > 0) r.celsius = d.Temperature / 10.0;
+    }
 }
 
 void Sampler::readProcesses(Sample& s) {

@@ -74,9 +74,12 @@ int main(int argc, char** argv) {
     for (int i = 1; i <= count; ++i) {
         Sleep(interval);
         s = sampler.sample();
-        out("%3d  Memória %.2f de %.2f GB | CPU %s | GPU %s | Temp. GPU %s (0x%08lX) | coleta %.1f ms\n", i,
-            s.memUsed / 1073741824.0, s.memTotal / 1073741824.0, num(s.cpu, "%").c_str(), num(s.gpu, "%").c_str(),
-            num(s.gpuTemp, "°C").c_str(), (unsigned long)s.gpuTempStatus, s.msSystem + s.msPdh + s.msGpuTemp + s.msProcesses);
+        out("%3d  Memória %.2f de %.2f GB | CPU %s | coleta %.1f ms\n", i, s.memUsed / 1073741824.0,
+            s.memTotal / 1073741824.0, num(s.cpu, "%").c_str(), s.msSystem + s.msPdh + s.msGpuTemp + s.msProcesses);
+        for (size_t g = 0; g < s.gpus.size(); ++g)
+            if (!sampler.gpus()[g].software)
+                out("     %s: %s, %s (0x%08lX)\n", utf8(sampler.gpus()[g].name).c_str(), num(s.gpus[g].usage, "%").c_str(),
+                    num(s.gpus[g].celsius, "°C").c_str(), (unsigned long)s.gpus[g].status);
         for (const Zone& z : s.zones) out("     Zona térmica %s: %s\n", utf8(z.name).c_str(), num(z.celsius, "°C").c_str());
         if (s.zones.empty())
             out("     Zona térmica: indisponível (leitura 0x%08lX, %lu instâncias)\n", (unsigned long)s.zoneStatus, (unsigned long)s.zoneInstances);
