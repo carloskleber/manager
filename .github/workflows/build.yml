@@ -59,7 +59,7 @@ jobs:
             $r = [IntPtr]::Zero
             if ([W.U]::SendMessageTimeoutW($app.MainWindowHandle, $m, $w, 0, 2, 5000, [ref]$r) -eq 0) { Write-Error "O app não respondeu à mensagem $m/$w"; exit 1 }
           }
-          $app = Start-Process C:\sonda\manager.exe -Credential $cred -WorkingDirectory C:\sonda -PassThru
+          $app = Start-Process C:\sonda\manager.exe -Credential $cred -WorkingDirectory C:\sonda -PassThru -Environment @{ APPDATA = 'C:\sonda' }
           $null = $app.Handle
           Start-Sleep 5
           $app.Refresh()
@@ -69,7 +69,7 @@ jobs:
           "Memória privada do app: $([math]::Round((Get-Process -Id $app.Id).PrivateMemorySize64 / 1MB, 1)) MB"
           Send 0x10 0
           if (-not $app.WaitForExit(10000) -or $app.ExitCode -ne 0) { Write-Error "O app não fechou bem: $($app.ExitCode)"; exit 1 }
-          $ini = Get-Content C:\Users\sonda\AppData\Roaming\Manager\config.ini
+          $ini = Get-Content C:\sonda\Manager\config.ini
           $ini
           foreach ($l in 'intervalo_ms=500', 'janela_ms=60000', 'media=3', 'criterio=2') { if ($ini -notcontains $l) { Write-Error "Preferência ausente: $l"; exit 1 } }
       - uses: actions/upload-artifact@v4
