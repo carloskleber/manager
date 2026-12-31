@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
     if (g_file) fclose(g_file);
 
     DWORD ids[2];
-    if (GetConsoleProcessList(ids, 2) == 1) {  // aberto com duplo clique: segura a janela
+    if (argc == 1 && GetConsoleProcessList(ids, 2) == 1) {  // aberto com duplo clique: segura a janela
         printf("\nResultado salvo em sonda.txt. Enter para sair.");
         (void)getchar();
     }
