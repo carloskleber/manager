@@ -13,8 +13,8 @@ add_compile_definitions(UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WIN
 if(MSVC)
   # Hybrid CRT: vcruntime estático + UCRT do Windows, sem VC++ Redistributable.
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-  add_compile_options(/W4 /permissive- /utf-8 /EHsc /GR- $<$<NOT:$<CONFIG:Debug>>:/O1 /GL /Gy /Gw>)
-  add_link_options($<$<NOT:$<CONFIG:Debug>>:/LTCG /OPT:REF /OPT:ICF /NODEFAULTLIB:libucrt.lib>
+  add_compile_options(/W4 /permissive- /utf-8 /EHsc /GR- "$<$<NOT:$<CONFIG:Debug>>:/O1;/GL;/Gy;/Gw>")
+  add_link_options("$<$<NOT:$<CONFIG:Debug>>:/LTCG;/OPT:REF;/OPT:ICF;/NODEFAULTLIB:libucrt.lib>"
                    $<$<CONFIG:Debug>:/NODEFAULTLIB:libucrtd.lib>)
   link_libraries($<IF:$<CONFIG:Debug>,ucrtd,ucrt>)
 else()
