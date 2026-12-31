@@ -1,12 +1,11 @@
 // Coleta das medidas do sistema, só com APIs disponíveis a um usuário comum.
 #pragma once
+#include "core/processes.hpp"
 #include <windows.h>
 #include <pdh.h>
 #include <cstdint>
 #include <limits>
-#include <map>
 #include <string>
-#include <utility>
 #include <vector>
 
 inline constexpr double kNone = std::numeric_limits<double>::quiet_NaN();  // sem leitura
@@ -17,6 +16,10 @@ struct Gpu {
     UINT handle = 0;              // D3DKMT_HANDLE
     uint64_t dedicatedBytes = 0;
     bool software = false;
+    // O Windows não informa de forma simples se a GPU é integrada; pouca memória própria é
+    // um bom indício. No erro possível (integrada com 1 GB ou mais reservado), só se perde a
+    // aproximação da temperatura do chip.
+    bool integrated() const { return !software && dedicatedBytes < (1ull << 30); }
 };
 
 struct GpuReading {
@@ -27,14 +30,6 @@ struct GpuReading {
 
 struct Zone { std::wstring name; double celsius = kNone; };
 
-struct Process {
-    std::wstring name;
-    uint32_t pid = 0;
-    uint64_t privateBytes = 0;    // memória privada residente
-    double cpu = 0;               // % da máquina inteira
-    double io = 0;                // bytes/s, leitura + escrita, todo tipo de E/S
-};
-
 struct Sample {
     uint64_t memUsed = 0, memTotal = 0;
     double cpu = kNone;                  // %
@@ -42,7 +37,8 @@ struct Sample {
     std::vector<Zone> zones;             // zonas térmicas ACPI
     PDH_STATUS zoneStatus = 0;           // resultado da leitura do contador
     DWORD zoneInstances = 0;             // instâncias devolvidas, válidas ou não
-    std::vector<Process> processes;
+    std::vector<core::ProcessCounters> processes;
+    double seconds = 0;                  // instante da leitura dos processos
     double msSystem = 0, msPdh = 0, msGpuTemp = 0, msProcesses = 0;  // custo da coleta
 };
 
@@ -53,7 +49,7 @@ public:
     Sampler(const Sampler&) = delete;
     Sampler& operator=(const Sampler&) = delete;
 
-    Sample sample();  // na primeira chamada, as taxas ainda não existem
+    Sample sample();  // na primeira chamada, o uso da CPU ainda não existe
 
     const std::vector<Gpu>& gpus() const { return gpus_; }
     int selectedGpu() const { return gpu_; }            // -1 = nenhuma
@@ -61,9 +57,6 @@ public:
     PDH_STATUS zoneCounterStatus() const { return stZone_; }
 
 private:
-    struct Prev { uint64_t cpu, io; };
-    using Key = std::pair<uint32_t, int64_t>;           // PID + hora de criação
-
     void findGpus();
     void readSystem(Sample&);
     void readPdh(Sample&);
@@ -77,7 +70,7 @@ private:
     PDH_STATUS stGpu_ = 0, stZone_ = 0;
     uint64_t idle_ = 0, total_ = 0;
     bool haveTimes_ = false;
-    std::map<Key, Prev> prev_;
-    int64_t prevQpc_ = 0;
     std::vector<uint64_t> buf_;                          // uint64_t: alinhamento de 8 bytes
 };
+
+double logicalCores();

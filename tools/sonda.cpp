@@ -41,13 +41,10 @@ static bool elevated() {
     return ok && e.TokenIsElevated;
 }
 
-template <class F>
-static void top5(const char* title, std::vector<Process>& v, F key) {
-    const size_t n = std::min<size_t>(5, v.size());
-    std::partial_sort(v.begin(), v.begin() + n, v.end(), [&](const Process& a, const Process& b) { return key(a) > key(b); });
+static void top5(const char* title, const core::ProcessRates& r, core::Criterion c) {
     out("\n5 processos mais intensos por %s\n     PID    CPU %%  Memória MB   E/S MB/s  Nome\n", title);
-    for (size_t i = 0; i < n; ++i)
-        out("%8u %8.1f %11.1f %10.2f  %s\n", v[i].pid, v[i].cpu, v[i].privateBytes / 1048576.0, v[i].io / 1048576.0, utf8(v[i].name).c_str());
+    for (const auto& p : r.top(c, 5, 1, logicalCores()))
+        out("%8u %8.1f %11.1f %10.2f  %s\n", p.pid, p.cpu, p.memory / 1048576.0, p.io / 1048576.0, utf8(p.name).c_str());
 }
 
 int main(int argc, char** argv) {
@@ -69,11 +66,13 @@ int main(int argc, char** argv) {
     if (sampler.gpus().empty()) out("   nenhum\n");
 
     out("\n%d amostras a cada %lu ms\n", count, (unsigned long)interval);
-    sampler.sample();  // referência para as taxas
-    Sample s;
+    core::ProcessRates rates;
+    Sample s = sampler.sample();  // referência para as taxas
+    rates.push(s.seconds, std::move(s.processes));
     for (int i = 1; i <= count; ++i) {
         Sleep(interval);
         s = sampler.sample();
+        rates.push(s.seconds, std::move(s.processes));
         out("%3d  Memória %.2f de %.2f GB | CPU %s | coleta %.1f ms\n", i, s.memUsed / 1073741824.0,
             s.memTotal / 1073741824.0, num(s.cpu, "%").c_str(), s.msSystem + s.msPdh + s.msGpuTemp + s.msProcesses);
         for (size_t g = 0; g < s.gpus.size(); ++g)
@@ -86,10 +85,10 @@ int main(int argc, char** argv) {
     }
     out("\nCusto da última coleta: sistema %.2f ms, PDH %.2f ms, temp. GPU %.2f ms, processos %.2f ms\n",
         s.msSystem, s.msPdh, s.msGpuTemp, s.msProcesses);
-    out("Processos visíveis: %zu\n", s.processes.size());
-    top5("CPU", s.processes, [](const Process& p) { return p.cpu; });
-    top5("memória", s.processes, [](const Process& p) { return double(p.privateBytes); });
-    top5("E/S", s.processes, [](const Process& p) { return p.io; });
+    out("Processos visíveis: %zu\n", rates.processCount());
+    top5("CPU", rates, core::Criterion::Cpu);
+    top5("memória", rates, core::Criterion::Memory);
+    top5("E/S", rates, core::Criterion::Io);
     if (g_file) fclose(g_file);
 
     DWORD ids[2];

@@ -23,9 +23,30 @@ else()
   add_link_options(-static -s -Wl,--gc-sections)
 endif()
 
-add_executable(sonda tools/sonda.cpp src/win/sampler.cpp)
-target_include_directories(sonda PRIVATE src)
-target_link_libraries(sonda PRIVATE pdh advapi32)
-if(MSVC)
-  target_link_options(sonda PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
+include_directories(src)
+
+add_library(manager_core STATIC src/core/history.cpp src/core/processes.cpp)
+enable_testing()
+add_executable(core_tests tests/test_core.cpp)
+target_link_libraries(core_tests PRIVATE manager_core)
+add_test(NAME nucleo COMMAND core_tests)
+
+if(WIN32)
+  add_executable(manager WIN32 src/win/main.cpp src/win/renderer.cpp src/win/sampler.cpp src/res/manager.rc)
+  target_link_libraries(manager PRIVATE manager_core user32 gdi32 pdh)
+  if(MSVC)
+    target_link_options(manager PRIVATE /MANIFEST:NO)  # o manifesto vem do .rc
+  else()
+    target_link_options(manager PRIVATE -municode)
+  endif()
+  # Meta de 100 KB; acima do limite, o build falha.
+  add_custom_command(TARGET manager POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:manager> -DMAX=$<IF:$<AND:$<CXX_COMPILER_ID:MSVC>,$<NOT:$<CONFIG:Debug>>>,204800,99999999>
+            -P ${CMAKE_SOURCE_DIR}/cmake/check_size.cmake VERBATIM)
+
+  # Ferramentas de desenvolvimento, fora da entrega.
+  add_executable(sonda tools/sonda.cpp src/win/sampler.cpp)
+  target_link_libraries(sonda PRIVATE manager_core pdh advapi32)
+  add_executable(previa tools/previa.cpp src/win/renderer.cpp)
+  target_link_libraries(previa PRIVATE manager_core gdi32 user32)
 endif()

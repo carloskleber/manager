@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cwchar>
+#include <map>
 
 namespace {
 
@@ -180,30 +181,26 @@ void Sampler::readProcesses(Sample& s) {
     const int64_t now = qpc();
     if (st < 0) return;
 
-    static const double cores = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
-    const double dt = prevQpc_ ? qpcSeconds(now - prevQpc_) : 0;
-    std::map<Key, Prev> cur;
+    s.seconds = qpcSeconds(now);
     for (auto* p = reinterpret_cast<const uint8_t*>(buf_.data());;) {
         const auto& i = *reinterpret_cast<const ProcInfo*>(p);
         const uint32_t pid = uint32_t(reinterpret_cast<uintptr_t>(i.UniqueProcessId));
         if (pid) {  // PID 0 = processo ocioso
-            const Prev v{uint64_t(i.UserTime.QuadPart + i.KernelTime.QuadPart),
-                         uint64_t(i.ReadTransferCount.QuadPart + i.WriteTransferCount.QuadPart)};
-            const Key key{pid, i.CreateTime.QuadPart};
-            Process r;
+            core::ProcessCounters r;
             r.pid = pid;
+            r.created = i.CreateTime.QuadPart;
+            r.cpu100ns = uint64_t(i.UserTime.QuadPart + i.KernelTime.QuadPart);
+            r.ioBytes = uint64_t(i.ReadTransferCount.QuadPart + i.WriteTransferCount.QuadPart);
             r.privateBytes = uint64_t(i.WorkingSetPrivateSize.QuadPart);
             if (i.ImageName.Buffer) r.name.assign(i.ImageName.Buffer, i.ImageName.Length / sizeof(wchar_t));
-            if (const auto it = prev_.find(key); it != prev_.end() && dt > 0) {
-                r.cpu = double(v.cpu - it->second.cpu) / 1e7 / dt / cores * 100;  // unidades de 100 ns
-                r.io = double(v.io - it->second.io) / dt;
-            }
-            cur.emplace(key, v);
             s.processes.push_back(std::move(r));
         }
         if (!i.NextEntryOffset) break;
         p += i.NextEntryOffset;
     }
-    prev_ = std::move(cur);
-    prevQpc_ = now;
+}
+
+double logicalCores() {
+    static const double n = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    return n;
 }
