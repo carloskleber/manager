@@ -3,10 +3,11 @@ name: build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows:
@@ -53,3 +54,13 @@ jobs:
         with:
           name: sonda-exe
           path: build/Release/sonda.exe
+      - name: Publicar pré-release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          Compress-Archive build\Release\sonda.exe sonda.zip
+          $hash = (Get-FileHash build\Release\sonda.exe -Algorithm SHA256).Hash
+          gh release create $env:GITHUB_REF_NAME sonda.zip --verify-tag --prerelease --title "Sonda $env:GITHUB_REF_NAME" --notes "Sonda de medição, só para teste. SHA-256 do sonda.exe: $hash"
+          exit $LASTEXITCODE
