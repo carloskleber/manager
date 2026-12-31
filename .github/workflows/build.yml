@@ -1,0 +1,55 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar (MSVC)
+        run: |
+          cmake -S . -B build -A x64
+          cmake --build build --config Release
+      - name: Conferir tamanho e DLLs importadas
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64\x64*' | Select-Object -First 1
+          $dlls = & $dumpbin.FullName /dependents build\Release\sonda.exe | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim().ToLower() }
+          "DLLs: $($dlls -join ', ')"
+          $bad = $dlls | Where-Object { $_ -notin 'kernel32.dll', 'advapi32.dll', 'pdh.dll' -and $_ -notlike 'api-ms-win-crt-*' }
+          if ($bad) { Write-Error "DLLs fora da lista permitida: $($bad -join ', ')"; exit 1 }
+          "sonda.exe: $((Get-Item build\Release\sonda.exe).Length) bytes" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: Executar como usuário comum
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          # O runner é administrador; a sonda roda numa conta sem privilégio, criada só para o teste.
+          $pw = ConvertTo-SecureString "S0nda!$([guid]::NewGuid())" -AsPlainText -Force
+          New-LocalUser sonda -Password $pw | Out-Null
+          Add-LocalGroupMember -SID S-1-5-32-545 -Member sonda -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory C:\sonda | Out-Null
+          Copy-Item build\Release\sonda.exe C:\sonda
+          icacls C:\sonda /grant 'sonda:(OI)(CI)M' | Out-Null
+          # Carga de outro usuário: a sonda tem de enxergá-la no topo da CPU.
+          $load = Start-Process pwsh -ArgumentList '-NoProfile', '-Command', 'while ($true) {}' -PassThru
+          $cred = [pscredential]::new("$env:COMPUTERNAME\sonda", $pw)
+          $p = Start-Process C:\sonda\sonda.exe -ArgumentList 5, 1000 -Credential $cred -WorkingDirectory C:\sonda -PassThru -Wait
+          $load.Kill()
+          $txt = Get-Content C:\sonda\sonda.txt -Encoding utf8
+          $txt
+          if ($txt -notcontains 'Executando como administrador: não') { Write-Error 'A sonda rodou elevada'; exit 1 }
+          $row = ($txt | Select-String 'por CPU' -Context 0, 2).Context.PostContext[1]
+          if ($row -notmatch "^\s*$($load.Id)\s") { Write-Error "O processo de carga $($load.Id) não está no topo da CPU: $row"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonda-exe
+          path: build/Release/sonda.exe
