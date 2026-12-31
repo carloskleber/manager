@@ -35,6 +35,8 @@ struct Sample {
     double gpuTemp = kNone;              // °C
     LONG gpuTempStatus = 0;              // NTSTATUS da leitura
     std::vector<Zone> zones;             // zonas térmicas ACPI
+    PDH_STATUS zoneStatus = 0;           // resultado da leitura do contador
+    DWORD zoneInstances = 0;             // instâncias devolvidas, válidas ou não
     std::vector<Process> processes;
     double msSystem = 0, msPdh = 0, msGpuTemp = 0, msProcesses = 0;  // custo da coleta
 };

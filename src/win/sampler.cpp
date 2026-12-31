@@ -51,15 +51,21 @@ NTSTATUS queryAdapter(UINT h, int type, void* data, UINT size) {
 }
 
 // Todas as instâncias de um contador com curinga. O buffer guarda itens e nomes.
-std::vector<std::pair<std::wstring, double>> counterArray(PDH_HCOUNTER c, std::vector<uint64_t>& buf) {
+std::vector<std::pair<std::wstring, double>> counterArray(PDH_HCOUNTER c, std::vector<uint64_t>& buf,
+                                                          PDH_STATUS* status = nullptr, DWORD* count = nullptr) {
     std::vector<std::pair<std::wstring, double>> out;
     if (!c) return out;
     DWORD bytes = 0, n = 0;
     const DWORD fmt = PDH_FMT_DOUBLE | PDH_FMT_NOCAP100;
-    if (PdhGetFormattedCounterArrayW(c, fmt, &bytes, &n, nullptr) != PDH_STATUS(PDH_MORE_DATA)) return out;
+    PDH_STATUS st = PdhGetFormattedCounterArrayW(c, fmt, &bytes, &n, nullptr);
+    if (status) *status = st;
+    if (st != PDH_STATUS(PDH_MORE_DATA)) return out;
     if (buf.size() * 8 < bytes) buf.resize(bytes / 8 + 1);
     auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buf.data());
-    if (PdhGetFormattedCounterArrayW(c, fmt, &bytes, &n, items) != ERROR_SUCCESS) return out;
+    st = PdhGetFormattedCounterArrayW(c, fmt, &bytes, &n, items);
+    if (status) *status = st;
+    if (st != ERROR_SUCCESS) return out;
+    if (count) *count = n;
     for (DWORD i = 0; i < n; ++i)
         if (items[i].FmtValue.CStatus == PDH_CSTATUS_VALID_DATA || items[i].FmtValue.CStatus == PDH_CSTATUS_NEW_DATA)
             out.emplace_back(items[i].szName, items[i].FmtValue.doubleValue);
@@ -146,7 +152,7 @@ void Sampler::readPdh(Sample& s) {
         for (const auto& [name, v] : engines) s.gpu = s.gpu >= v ? s.gpu : v;  // NaN perde a comparação
         if (!engines.empty()) s.gpu = std::min(s.gpu, 100.0);
     }
-    for (const auto& [name, v] : counterArray(cZone_, buf_))
+    for (const auto& [name, v] : counterArray(cZone_, buf_, &s.zoneStatus, &s.zoneInstances))
         s.zones.push_back({name, v > 0 ? v / 10.0 - 273.15 : kNone});  // décimos de kelvin
 }
 

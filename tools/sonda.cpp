@@ -78,7 +78,8 @@ int main(int argc, char** argv) {
             s.memUsed / 1073741824.0, s.memTotal / 1073741824.0, num(s.cpu, "%").c_str(), num(s.gpu, "%").c_str(),
             num(s.gpuTemp, "°C").c_str(), (unsigned long)s.gpuTempStatus, s.msSystem + s.msPdh + s.msGpuTemp + s.msProcesses);
         for (const Zone& z : s.zones) out("     Zona térmica %s: %s\n", utf8(z.name).c_str(), num(z.celsius, "°C").c_str());
-        if (s.zones.empty()) out("     Zona térmica: indisponível\n");
+        if (s.zones.empty())
+            out("     Zona térmica: indisponível (leitura 0x%08lX, %lu instâncias)\n", (unsigned long)s.zoneStatus, (unsigned long)s.zoneInstances);
     }
     out("\nCusto da última coleta: sistema %.2f ms, PDH %.2f ms, temp. GPU %.2f ms, processos %.2f ms\n",
         s.msSystem, s.msPdh, s.msGpuTemp, s.msProcesses);
