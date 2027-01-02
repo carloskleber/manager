@@ -1,0 +1,65 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "resource.h"
+
+LANGUAGE LANG_PORTUGUESE, SUBLANG_PORTUGUESE_BRAZILIAN
+
+IDI_APP ICON "manager.ico"
+1 24 "manager.manifest"
+
+IDM_MAIN MENU
+BEGIN
+    POPUP "&Intervalo"
+    BEGIN
+        MENUITEM "&0,5 s",                100
+        MENUITEM "&1 s",                  101
+        MENUITEM "&2 s",                  102
+        MENUITEM "&5 s",                  103
+        MENUITEM "1&0 s",                 104
+        MENUITEM SEPARATOR
+        MENUITEM "Sai&r\tAlt+F4",         ID_EXIT
+    END
+    POPUP "&Janela de tempo"
+    BEGIN
+        MENUITEM "&1 min",                110
+        MENUITEM "&5 min",                111
+        MENUITEM "15 &min",               112
+        MENUITEM "6&0 min",               113
+        MENUITEM "&24 h",                 114
+    END
+    POPUP "&Dado"
+    BEGIN
+        MENUITEM "Valor &instantâneo",    120
+        MENUITEM SEPARATOR
+        MENUITEM "Média móvel de &2 valores", 121
+        MENUITEM "Média móvel de &3 valores", 122
+        MENUITEM "Média móvel de &4 valores", 123
+        MENUITEM "Média móvel de &5 valores", 124
+    END
+    POPUP "&Processos"
+    BEGIN
+        MENUITEM "Mais intensos por &CPU",     130
+        MENUITEM "Mais intensos por &memória", 131
+        MENUITEM "Mais intensos por &E/S",     132
+    END
+END
+
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041604B0"
+        BEGIN
+            VALUE "FileDescription", "Manager"
+            VALUE "FileVersion", "0.1.0"
+            VALUE "ProductName", "Manager"
+            VALUE "LegalCopyright", "Licença MIT"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0416, 1200
+    END
+END
